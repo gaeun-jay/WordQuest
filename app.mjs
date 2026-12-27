@@ -1,7 +1,7 @@
-import {parseCSV,initial,assign,finish,submit,answer,dateKST,streak,shift,XP} from './core.mjs'
+import {parseCSV,initial,assign,finish,submit,answer,dateKST,streak,shift,XP,roundDay,roundNo,beginRound} from './core.mjs?v=rounds1'
 
 import {server,embedded,sandbox} from './config.mjs'
-import {connect} from './api.mjs'
+import {connect} from './api.mjs?v=rounds1'
 
 const main=document.querySelector('main'), nav=document.querySelector('nav')
 const key='wordquest.demo.v1'
@@ -164,58 +164,74 @@ function show(next,day=next?null:selectedDay) {
   if(!main.contains(document.activeElement)) main.focus()
   window.scrollTo(0,0)
 }
-function nextDay(s){return s.plans.length+1}
-function dayMenu(){
+function dayLabel(day){
+  return (day>88?roundNo(day)+'회차 · ':'')+'Day '+roundDay(day)
+}
+function roundButton(root,plan){
+  if(!plan?.done || plan.day%88 || state.plans.at(-1)?.day!==plan.day || sandbox)return
+  const button=btn(root,(roundNo(plan.day)+1)+'회차 Day 1 시작',async()=>{
+    button.disabled=true
+    if(api){
+      sync('next_round',plan.day)
+      return reloadServer('학습',plan.day+1)
+    }
+    const fresh=JSON.parse(localStorage.getItem(key))
+    if(!fresh || !beginRound(fresh,words,plan.day))return show('홈')
+    state=fresh
+    save()
+    show('학습',plan.day+1)
+  },'primary')
+}
+function dayMenu(selected=roundNo(state.plans.at(-1)?.day||1)){
   main.append(el('h1',page))
+  const latest=roundNo(state.plans.at(-1)?.day||1)
+  if(latest>1){
+    const selector=box(main,'','select')
+    selector.ariaLabel='학습 회차'
+    for(let n=latest;n>=1;n--)selector.add(new Option(n+'회차',String(n),false,n===selected))
+    selector.onchange=()=>{
+      main.replaceChildren()
+      dayMenu(Number(selector.value))
+      main.querySelector('select').focus()
+    }
+  }
   const grid=box(main,'days')
   if(page==='단어장'){
     const all=btn(grid,'전체 단어장',()=>show(page,0))
     all.append(el('small','북마크 '+state.saved.length+'개 / 오답 '+Object.keys(state.wrong).length+'개'))
   }
-  for(const plan of state.plans){
-    const {day,exam,ids,visited,studied,done,misses}=plan
-    const locked=page==='학습' && exam
+  const plans=new Map(state.plans.map(plan=>[plan.day,plan]))
+  const limit=sandbox?15:88
+  for(let n=1;n<=limit;n++){
+    const day=(selected-1)*88+n
+    const plan=plans.get(day)
+    if(!plan && page==='단어장')continue
+    const exam=n%15===0
+    const locked=!plan || (page==='시험' && !exam && !plan.studied)
     let status
-    if(page==='학습')status=exam?'종합 시험일':studied?'다시 학습':visited.length+' / '+ids.length+'개 확인'
-    if(page==='시험')status=done?'결과 보기':!exam&&!studied?'학습 후 열림':exam?'종합 시험':'일일 시험'
-    if(page==='단어장')status='북마크 '+ids.filter(id=>state.saved.includes(id)).length+'개 / 오답 '+misses.length+'개'
-    const previous=state.plans.find(plan=>plan.day===day-1)
-    const testLocked=page==='시험'&&(!exam&&!studied || exam && !state.plans.filter(plan=>plan.day<day).at(-1)?.done)
-    const button=btn(grid,'',()=>{
+    if(!plan){
+      status=exam?'종합 시험 · Day '+(n-1)+' 완료 후':'Day '+(n-1)+' 시험 완료 후 열림'
+      if(!p && day===state.plans.length+1)status='콘텐츠 준비 중'
+    }else if(page==='학습'){
+      status=exam?(plan.done?'종합 시험 결과':'종합 시험 보기'):plan.studied?'다시 학습':plan.visited.length+' / '+plan.ids.length+'개 확인'
+    }else if(page==='시험'){
+      status=plan.done?'결과 보기':locked?'학습 후 열림':exam?'종합 시험':'일일 시험'
+    }else{
+      status='북마크 '+plan.ids.filter(id=>state.saved.includes(id)).length+'개 / 오답 '+plan.misses.length+'개'
+    }
+    const button=btn(grid,'',locked?null:()=>{
       if(page==='학습' && exam)return show('시험',day)
-      if(page==='학습' && studied){plan.index=0;save()}
+      if(page==='학습' && plan.studied){plan.index=0;save()}
       show(page,day)
-    },'day day-label',locked||testLocked)
-    button.append(el('span','Day '+day,'day-title'))
-    if(locked||testLocked){
+    },'day day-label',locked)
+    button.append(el('span','Day '+n,'day-title'))
+    if(locked){
       const lock=el('span','','day-lock')
       lock.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="11" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>'
       lock.setAttribute('aria-label','잠김')
       button.append(lock)
     }
     button.append(el('small',status))
-  }
-  if(localDemo()){
-    if(page!=='단어장')for(let n=1;n<=88;n++){
-      if(state.plans.some(plan=>plan.day===n))continue;
-      const exam=n%15===0
-      const b=btn(grid,'',()=>show(page,n),'day day-label')
-      const active=state.plans.at(-1)
-      const progress=active?.day===n&&!active.exam?active.visited.length+' / '+active.ids.length+'개 확인':null
-      b.append(el('span','Day '+n,'day-title'))
-      const previous=state.plans.at(-1)
-      const canOpen=n===nextDay(state)&&(!previous||!!previous.done)
-      const testOpen=false
-      if((page==='학습'&&!canOpen)||(page==='시험'&&!testOpen)){
-        b.disabled=true
-        b.append(el('span','','day-lock'))
-        b.lastChild.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="11" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>'
-      }
-      b.append(el('small',progress||(!canOpen&&page==='학습'?'이전 Day 시험 완료 후 열림':!testOpen&&page==='시험'?'학습 완료 후 열림':exam?'종합 시험':page==='시험'?'일일 시험':n===88?'53개 학습':'100개 학습')))
-    }
-  }else if(!p || words[state.cursor]?.content_status==='pending'){
-    const pending=btn(grid,'Day '+(state.plans.length+1),null,'day',true)
-    pending.append(el('small','콘텐츠 준비 중'))
   }
 }
 function dayBack(root){
@@ -234,6 +250,11 @@ function stats(root) {
   s.append(el('h2',(state.display||'학습자')+' LV '+level()),el('strong',xp()+' XP'))
   bar(s,xp()%XP.level,XP.level,'다음 레벨까지 진행률')
   s.append(el('p','다음 레벨까지 '+(XP.level-xp()%XP.level)+' XP'))
+  const last=state.plans.at(-1)
+  if(last && !sandbox){
+    box(s,'row item').append(roundNo(last.day)+'회차 진행',el('b',done.filter(x=>roundNo(x.day)===roundNo(last.day)).length+' / 88 Day'))
+    box(s,'row item').append('누적 학습 완료',el('b',done.length+' Day · '+Math.floor(done.length/88)+'회 완주'))
+  }
   box(s,'row item').append('연속 학습',el('b',streak(state,today)+'일'))
   box(s,'row item').append('누적 정답률',el('b',total?Math.round(100*(total-missed)/total)+'%':'—'))
 }
@@ -272,11 +293,12 @@ function home() {
   else {
     const studying=!p.exam&&!p.studied
     const count=studying?p.visited.length:p.done?p.ids.length:Object.values(p.answers).filter(a=>a.trim()).length
-    hero.append(el('small','DAY '+p.day+'   /   '+(p.exam?'종합 복습':'일반 학습')),
+    hero.append(el('small',dayLabel(p.day)+'   /   '+(p.exam?'종합 복습':'일반 학습')),
       el('h2',p.done?'퀘스트 완료':studying?'단어 카드 학습':p.exam?'예문 빈칸 시험':'영영 정의 시험'),
       el('p',count+' / '+p.ids.length+(studying?'개 확인':'문항')))
     bar(hero,count,p.ids.length,'퀘스트 진행률')
     btn(hero,p.done?'결과 보기':studying?(count?'이어서 학습':'학습 시작'):'시험 보기',()=>p.done?results(p):show(studying?'학습':'시험',p.day))
+    roundButton(hero,p)
     const list=box(left,'','section')
     list.append(el('h2','오늘의 미션'))
     if(!p.exam) box(list,'row item').append('카드 학습 +'+XP.study+' XP',el('span',p.studied?'완료':p.visited.length+'개 확인'))
@@ -311,7 +333,7 @@ function card(id,official=false) {
   const root=box(main,'narrow'),w=byId.get(id)
   if(official){
     dayBack(root)
-    box(root,'row').append(el('b','Day '+p.day+' '+(p.index<p.review?'복습':'신규')),el('b',(p.visited.length)+' / '+p.ids.length+'개 학습'))
+    box(root,'row').append(el('b',dayLabel(p.day)+' '+(p.index<p.review?'복습':'신규')),el('b',(p.visited.length)+' / '+p.ids.length+'개 학습'))
     bar(root,p.index+1,p.ids.length,'카드 위치')
   } else btn(root,'‹ 단어장',()=>show())
   const deck=box(root,'deck'),inner=box(deck,'card')
@@ -379,7 +401,7 @@ function test(){
   if(p.done)return results(p)
   const root=box(main,'narrow')
   dayBack(root)
-  root.append(el('h1','Day '+p.day+' '+(p.exam?'종합 복습 시험':'일일 시험')))
+  root.append(el('h1',dayLabel(p.day)+' '+(p.exam?'종합 복습 시험':'일일 시험')))
   if(!p.exam&&!p.studied){root.append(el('p','학습 완료 후 시험이 열립니다.'));btn(root,'학습하기',()=>show('학습',p.day));return}
   activity()
   const id=p.order[p.question],w=api?p.prompts[id]:byId.get(id)
@@ -426,12 +448,13 @@ function results(plan){
   btn(root,'‹ 뒤로가기',()=>show(page),'result-back')
   const missed=new Set(plan.misses)
   const correct=plan.order.length-missed.size
-  root.append(el('h1','Day '+plan.day+(plan.exam?' 종합 시험 결과':' 일일 시험 결과')),
+  root.append(el('h1',dayLabel(plan.day)+(plan.exam?' 종합 시험 결과':' 일일 시험 결과')),
     el('p',correct+' / '+plan.order.length+' 정답 ('+Math.round(correct*100/plan.order.length)+'%)'))
+  roundButton(root,plan)
   const next=state.plans.find(candidate=>candidate.day===plan.day+1)
   if(next&&!next.done){
     const study=!next.exam&&!next.studied
-    btn(root,'Day '+next.day+(study?' 학습하기':next.exam?' 종합 시험 보기':' 시험 보기'),
+    btn(root,dayLabel(next.day)+(study?' 학습하기':next.exam?' 종합 시험 보기':' 시험 보기'),
       ()=>show(study?'학습':'시험',next.day),'primary')
   }
   const tabs=box(root,'book-tabs result-tabs')
@@ -454,7 +477,7 @@ function results(plan){
 }
 function books(){
   dayBack(main)
-  main.append(el('h1',p?'Day '+p.day+' 단어장':'전체 단어장'))
+  main.append(el('h1',p?dayLabel(p.day)+' 단어장':'전체 단어장'))
   const tabs=box(main,'book-tabs')
   for(const wrong of [false,true]){
     const tab=btn(tabs,wrong?'오답':'북마크',()=>{wrongTab=wrong;show()})
@@ -496,7 +519,7 @@ function profile(){
   stats(main)
   for(const plan of [...state.plans].reverse()){
     const row=box(main,'profile-record','section')
-    row.append(el('b','Day '+plan.day),el('p',plan.done||'진행 중'))
+    row.append(el('b',dayLabel(plan.day)),el('p',plan.done||'진행 중'))
     if(plan.done)btn(row,'시험 결과',()=>results(plan))
   }
 }

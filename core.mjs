@@ -34,9 +34,20 @@ export function shuffle(ids) {
 }
 
 export const initial = () => ({plans:[], saved:[], wrong:{}, ledger:[], cursor:0})
+export const roundDay=day=>(day-1)%88+1
+export const roundNo=day=>Math.ceil(day/88)
+export function beginRound(state,words,completedDay){
+  if(!completedDay || completedDay%88 || state.plans.length!==completedDay ||
+     !state.plans.slice(-88).every(p=>p.done))return null
+  const before=state.cursor
+  state.cursor=0
+  const plan=appendPlan(state,words)
+  if(!plan)state.cursor=before
+  return plan
+}
 export function assign(state, words, today) {
   const last = state.plans.at(-1)
-  if (last && !last.done) return last
+  if (last && (!last.done || last.day%88===0)) return last
   return appendPlan(state,words)
 }
 
@@ -53,7 +64,7 @@ export function practiceDay(state,words,day) {
 function appendPlan(state,words) {
   const last=state.plans.at(-1)
   const day = state.plans.length+1
-  const exam = day%15 === 0
+  const exam = roundDay(day)%15 === 0
   let ids, fresh = []
   if (exam) {
     const period = state.plans.slice(-14)
@@ -62,9 +73,9 @@ function appendPlan(state,words) {
     ids = shuffle(new Set(period.flatMap(p=>p.ids)))
       .sort((a,b)=>(errors.get(b)||0)-(errors.get(a)||0)).slice(0,100)
   } else {
-    fresh = words.slice(state.cursor,state.cursor+(last?60:100))
+    fresh = words.slice(state.cursor,state.cursor+(roundDay(day)===1?100:60))
     if (!fresh.length || fresh.some(w=>w.content_status!=='ready')) return null
-    const previous = state.plans.findLast(p=>!p.exam)
+    const previous = roundDay(day)===1?null:state.plans.findLast(p=>!p.exam)
     const saved = new Set(state.saved)
     const review = shuffle(previous?.ids||[]).sort((a,b)=>saved.has(b)-saved.has(a)).slice(0,40)
     ids = review.concat(fresh.map(w=>w.id))
