@@ -1,0 +1,109 @@
+export function parseCSV(source) {
+  const rows = []
+  let row = [], value = '', quoted = false
+  const text = source.replace(/^\uFEFF/, '') + '\n'
+  for (let i=0; i<text.length; i++) {
+    const c = text[i]
+    if (c === '"') {
+      if (quoted && text[i+1] === '"') { value += '"'; i++ }
+      else quoted = !quoted
+    } else if (!quoted && (c === ',' || c === '\n')) {
+      row.push(value.replace(/\r$/, ''))
+      value = ''
+      if (c === '\n') {
+        if (row.length > 1) rows.push(row)
+        row = []
+      }
+    } else value += c
+  }
+  if (quoted) throw Error('CSV 따옴표 오류')
+  const headers = rows.shift()
+  return rows.map(values => {
+    if (headers.length !== values.length) throw Error('CSV 열 오류')
+    return Object.fromEntries(headers.map((h,i)=>[h,values[i]]))
+  })
+}
+
+export function shuffle(ids) {
+  const a = [...ids]
+  for (let i=a.length-1;i>0;i--) {
+    const j = Math.floor(Math.random()*(i+1))
+    ;[a[i],a[j]] = [a[j],a[i]]
+  }
+  return a
+}
+
+export const initial = () => ({plans:[], saved:[], wrong:{}, ledger:[], cursor:0})
+export function assign(state, words, today) {
+  const last = state.plans.at(-1)
+  if (last && (!last.done || last.done >= today)) return last
+  return appendPlan(state,words)
+}
+
+// Free practice uses a separate state and never completes skipped days.
+export function practiceDay(state,words,day) {
+  if(!Number.isInteger(day)||day<1||day>88)return null
+  while(state.plans.length<day){
+    if(!appendPlan(state,words))return null
+  }
+  state.current=day
+  return state.plans[day-1]
+}
+
+function appendPlan(state,words) {
+  const last=state.plans.at(-1)
+  const day = state.plans.length+1
+  const exam = day%15 === 0
+  let ids, fresh = []
+  if (exam) {
+    const period = state.plans.slice(-14)
+    const errors = new Map()
+    for (const id of period.flatMap(p=>p.misses)) errors.set(id,(errors.get(id)||0)+1)
+    ids = shuffle(new Set(period.flatMap(p=>p.ids)))
+      .sort((a,b)=>(errors.get(b)||0)-(errors.get(a)||0)).slice(0,100)
+  } else {
+    fresh = words.slice(state.cursor,state.cursor+(last?60:100))
+    if (!fresh.length || fresh.some(w=>w.content_status!=='ready')) return null
+    const previous = state.plans.findLast(p=>!p.exam)
+    const saved = new Set(state.saved)
+    const review = shuffle(previous?.ids||[]).sort((a,b)=>saved.has(b)-saved.has(a)).slice(0,40)
+    ids = review.concat(fresh.map(w=>w.id))
+  }
+  const plan = {day,exam,ids,review:exam?0:ids.length-fresh.length, order:shuffle(ids),
+    visited:[], answers:{}, index:0, question:0, misses:[]}
+  state.cursor += fresh.length
+  state.plans.push(plan)
+  return plan
+}
+
+export const dateKST = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date())
+export const shift = (date,n) => new Date(Date.parse(date)+86400000*n).toISOString().slice(0,10)
+export function streak(state,date) {
+  const dates = new Set(state.plans.map(p=>p.done))
+  if (!dates.has(date)) date = shift(date,-1)
+  let n=0
+  while (dates.has(shift(date,-n))) n++
+  return n
+}
+export const XP = {study:100,daily:50,correct:1,exam:200,week:100,level:1000}
+export const normalize = s => s.normalize('NFKC').trim().toLowerCase().replace(/[‘’]/g,"'").replace(/[‐‑–—]/g,'-')
+export const answer = (p,w) => p.exam?w.cloze_answer:w.word
+function award(state,p,date,key,xp) {
+  if (!state.ledger.some(e=>e.day===p.day && e.key===key))
+    state.ledger.push({day:p.day,date,key,xp})
+}
+export function finish(state,p,date) {
+  if (p.exam || p.studied || p.index!==p.ids.length-1 || !p.ids.every(id=>p.visited.includes(id))) return
+  p.studied = date
+  award(state,p,date,'study',XP.study)
+}
+export function submit(state,p,byId,date) {
+  if (p.done || (!p.exam && !p.studied)) return
+  p.misses = p.order.filter(id=>normalize(p.answers[id]||'')!==normalize(answer(p,byId.get(id))))
+  p.done = date
+  for (const id of p.misses) {
+    state.wrong[id] = {count:(state.wrong[id]?.count||0)+1,date,day:p.day}
+  }
+  award(state,p,date,'test',p.exam?XP.exam:XP.daily+XP.correct*(p.ids.length-p.misses.length))
+  if (streak(state,date)%7===0) award(state,p,date,'week',XP.week)
+}
