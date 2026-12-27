@@ -99,14 +99,15 @@ function login() {
   nav.replaceChildren()
   const form=box(main,'narrow','form'), panel=box(form,'','section')
   if(api)panel.append(el('h1','회원 로그인'))
-  else panel.append(el('h1','데모 로그인'),el('p','회원번호 1001 / 이름 학습자 / 데모 PIN 0000'),el('p','실제 개인정보나 PIN은 입력하지 마세요.'))
+  else panel.append(el('h1','데모 로그인'),el('p','이름 학습자 / 데모 PIN 0000'),el('p','실제 개인정보나 PIN은 입력하지 마세요.'))
   form.autocomplete='off'
-  const fields=['회원번호','이름',api?'개인 PIN':'데모 PIN'].map((name,i)=>{
+  const fields=['이름',api?'개인 PIN':'데모 PIN'].map((name,i)=>{
     const label=el('label',name)
     panel.append(label)
     const input=box(label,'','input')
     input.required=true
-    if(i===2) input.type='password'
+    if(i===1){input.type='password';input.inputMode='numeric'}
+    else {input.autocapitalize='none';input.spellcheck=false}
     return input
   })
   const msg=box(panel)
@@ -122,10 +123,10 @@ function login() {
         if(!await api.login(...fields.map(f=>f.value)))throw Error()
         await reloadServer()
       }catch{msg.textContent='로그인 정보를 확인해 주세요.'}
-      finally{fields[2].value='';form.inert=false}
+      finally{fields[1].value='';form.inert=false}
       return
     }
-    if(fields.every((f,i)=>f.value===['1001','학습자','0000'][i])) start()
+    if(fields.every((f,i)=>f.value===['학습자','0000'][i])) start()
     else msg.textContent='로그인 정보를 확인해 주세요.'
   }
   function start(){localStorage.setItem(sessionKey,'yes');show('홈')}

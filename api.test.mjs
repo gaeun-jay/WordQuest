@@ -42,3 +42,11 @@ test('a shared cookie cannot silently redirect outstanding writes to a second me
   owner='B'
   await assert.rejects(api.action('answer',1,'1','a',0),/세션 변경/)
 })
+
+test('member login sends only trimmed name and PIN, preserving leading zeros',async t=>{
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.deepEqual(JSON.parse(options.body),{op:'login',name:'Fixture',pin:'0001'})
+    return Response.json({owner:'fixture',access:'fixture',expires:Date.now()/1000+900})
+  })
+  assert.equal(await connect(config).login(' Fixture ','0001'),true)
+})

@@ -37,7 +37,7 @@ export function connect({url,publishableKey}){
   }
   return {
     resume:()=>session('resume'),
-    login:(number,name,pin)=>session('login',{number,name,pin}),
+    login:(name,pin)=>session('login',{name:name.trim(),pin}),
     async logout(){try{await ensureSession();await session('logout',{access})}finally{access='';expires=0;owner=null}},
     action:(op,d,item,val,pos)=>rpc('quest_action',{op,d,item,val,pos}),
     ranking:weekly=>rpc('quest_ranking',{weekly})
