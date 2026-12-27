@@ -142,7 +142,7 @@ function show(next,day=next?null:selectedDay) {
   }else{
     state=sandbox?sandbox.read():JSON.parse(localStorage.getItem(key))||initial()
     today=sandbox?state.simDate:dateKST()
-    p=assign(state,words,today)
+    p=sandbox && state.plans.at(-1)?.done===today ? state.plans.at(-1) : assign(state,words,today)
     save()
   }
   nav.replaceChildren()
@@ -204,7 +204,7 @@ function dayMenu(){
       const progress=active?.day===n&&!active.exam?active.visited.length+' / '+active.ids.length+'개 확인':null
       b.append(el('span','Day '+n,'day-title'))
       const previous=state.plans.at(-1)
-      const canOpen=n===nextDay(state)&&(!previous||!!previous.done)&&(!previous?.done||previous.done<today)
+      const canOpen=n===nextDay(state)&&(!previous||!!previous.done)
       const testOpen=false
       if((page==='학습'&&!canOpen)||(page==='시험'&&!testOpen)){
         b.disabled=true
@@ -299,7 +299,7 @@ function toggle(id){
   save()
 }
 function study(){
-  if(p.exam){main.append(el('h1','오늘은 종합 복습 시험일입니다.'));btn(main,'시험 보기',()=>show('시험'));return}
+  if(p.exam){main.append(el('h1','이번 Day는 종합 복습 시험입니다.'));btn(main,'시험 보기',()=>show('시험'));return}
   const id=p.ids[p.index]
   if(!p.visited.includes(id))p.visited.push(id)
   sync('visit',p.day,id,null,p.index)
@@ -428,6 +428,12 @@ function results(plan){
   const correct=plan.order.length-missed.size
   root.append(el('h1','Day '+plan.day+(plan.exam?' 종합 시험 결과':' 일일 시험 결과')),
     el('p',correct+' / '+plan.order.length+' 정답 ('+Math.round(correct*100/plan.order.length)+'%)'))
+  const next=state.plans.find(candidate=>candidate.day===plan.day+1)
+  if(next&&!next.done){
+    const study=!next.exam&&!next.studied
+    btn(root,'Day '+next.day+(study?' 학습하기':next.exam?' 종합 시험 보기':' 시험 보기'),
+      ()=>show(study?'학습':'시험',next.day),'primary')
+  }
   const tabs=box(root,'book-tabs result-tabs')
   const list=box(root,'word-list results','ul')
   const filters=[true,false].map(wrong=>btn(tabs,wrong?'오답 '+missed.size:'정답 '+correct,()=>render(wrong)))
@@ -497,8 +503,6 @@ function profile(){
 async function init(){
   if(server){
     api=connect(server)
-    document.querySelector('header small').hidden=false
-    document.querySelector('header small').textContent='회원 모드'
     if(await api.resume())return reloadServer()
     return login()
   }

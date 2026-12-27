@@ -36,7 +36,7 @@ export function shuffle(ids) {
 export const initial = () => ({plans:[], saved:[], wrong:{}, ledger:[], cursor:0})
 export function assign(state, words, today) {
   const last = state.plans.at(-1)
-  if (last && (!last.done || last.done >= today)) return last
+  if (last && !last.done) return last
   return appendPlan(state,words)
 }
 
@@ -105,5 +105,5 @@ export function submit(state,p,byId,date) {
     state.wrong[id] = {count:(state.wrong[id]?.count||0)+1,date,day:p.day}
   }
   award(state,p,date,'test',p.exam?XP.exam:XP.daily+XP.correct*(p.ids.length-p.misses.length))
-  if (streak(state,date)%7===0) award(state,p,date,'week',XP.week)
+  if (streak(state,date)%7===0 && !state.ledger.some(e=>e.key==='week' && e.date===date)) award(state,p,date,'week',XP.week)
 }
