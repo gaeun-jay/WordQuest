@@ -118,3 +118,13 @@ h1{font-size:24px}
 .profile-record p{margin:0;text-align:center}
 .profile-record button{justify-self:end}
 @media(max-width:760px){.profile-record{grid-template-columns:1fr 1fr auto;gap:8px}.profile-record p{text-align:center}}
+.listen{position:absolute;z-index:1;right:74px;top:16px;width:46px;height:46px;padding:0}
+.listen svg{display:block;margin:auto;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.face h2{padding-right:112px}
+.ipa{font:19px/1.5 "DejaVu Sans","Arial",sans-serif;color:#425675;margin-top:4px}
+.speech-status:not(:empty){display:block;margin-top:6px}
+@media(max-width:540px){
+  .face:not(.back){padding-top:68px}
+  .face h2{padding-right:0}
+  .listen{left:18px;right:auto;top:14px}
+}

@@ -1,7 +1,7 @@
-import {parseCSV,initial,assign,finish,submit,answer,dateKST,streak,shift,XP,roundDay,roundNo,beginRound} from './core.mjs?v=rounds1'
+import {parseCSV,initial,assign,finish,submit,answer,dateKST,streak,shift,XP,roundDay,roundNo,beginRound} from './core.mjs?v=ukipa1'
 
 import {server,embedded,sandbox} from './config.mjs'
-import {connect} from './api.mjs?v=rounds1'
+import {connect} from './api.mjs?v=ukipa1'
 
 const main=document.querySelector('main'), nav=document.querySelector('nav')
 const key='wordquest.demo.v1'
@@ -134,6 +134,7 @@ function login() {
 const pages={'홈':home,'학습':study,'시험':test,'단어장':books,'랭킹':ranking,'내 기록':profile}
 let selectedDay=null
 function show(next,day=next?null:selectedDay) {
+  stopSpeech()
   page=next||page
   selectedDay=day
   if(api){
@@ -328,6 +329,43 @@ function study(){
   activity()
   card(id,true)
 }
+let currentSpeech
+function stopSpeech(){
+  if(!currentSpeech)return
+  currentSpeech=null
+  speechSynthesis.cancel()
+}
+function pronounce(word,status){
+  status.textContent=''
+  const synth=globalThis.speechSynthesis
+  if(!synth||!globalThis.SpeechSynthesisUtterance){
+    status.textContent='이 브라우저에서는 음성 재생을 지원하지 않아요.'
+    return
+  }
+  stopSpeech()
+  const unavailable='영국식 음성을 사용할 수 없어요. 기기의 영어(영국) 음성 설정을 확인해 주세요.'
+  try{
+    const voices=synth.getVoices().filter(v=>/^en[-_]GB\b/i.test(v.lang))
+    if(!voices.length){
+      status.textContent=unavailable
+      return
+    }
+    const sound=new SpeechSynthesisUtterance(word)
+    sound.lang='en-GB'
+    sound.voice=voices.find(v=>v.localService)||voices[0]
+    sound.rate=0.9
+    currentSpeech=sound
+    sound.onend=sound.onerror=e=>{
+      if(currentSpeech!==sound)return
+      currentSpeech=null
+      status.textContent=e.type==='error'?unavailable:''
+    }
+    synth.speak(sound)
+  }catch{
+    currentSpeech=null
+    status.textContent=unavailable
+  }
+}
 function card(id,official=false) {
   main.replaceChildren()
   const root=box(main,'narrow'),w=byId.get(id)
@@ -342,6 +380,15 @@ function card(id,official=false) {
   const front=box(inner,'face'),back=box(inner,'face back')
   front.lang='en'
   front.append(el('h2',w.word),el('span',w.pos_cefr))
+  if(w.ipa)front.append(el('div',w.ipa,'ipa'))
+  const status=box(front,'speech-status','small')
+  status.lang='ko'
+  status.setAttribute('role','status')
+  const listen=btn(deck,'',()=>pronounce(w.word,status),'listen')
+  listen.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8.5a5 5 0 0 1 0 7M19 5.5a9.2 9.2 0 0 1 0 13"/></svg>'
+  listen.ariaLabel='영국식 발음 듣기'
+  listen.title=listen.ariaLabel
+  globalThis.speechSynthesis?.getVoices()
   const senses=w.definition_2?[1,2]:[1]
   function lines(field){
     return senses.flatMap(n=>{
@@ -357,6 +404,8 @@ function card(id,official=false) {
   function flip(change){
     if(change)inner.classList.toggle('flip')
     const flipped=inner.classList.contains('flip')
+    listen.hidden=flipped
+    if(flipped)stopSpeech()
     front.setAttribute('aria-hidden',flipped)
     back.setAttribute('aria-hidden',!flipped)
   }
