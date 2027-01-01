@@ -47,6 +47,17 @@ export function beginRound(state,words,completedDay){
 }
 export function assign(state, words, today) {
   const last = state.plans.at(-1)
+  // An older client may have preassigned Day 2 immediately after Day 1.
+  if(last && roundDay(last.day)===2 && !last.shuffled && !last.done && !last.studied &&
+     !last.visited.length && !Object.keys(last.answers).length && last.index===0){
+    const pool=words.slice(100)
+    if(pool.length>=60 && pool.every(w=>w.content_status==='ready') &&
+       last.ids.slice(last.review).every((id,i)=>pool[i]?.id===id)){
+      last.ids=last.ids.slice(0,last.review).concat(shuffle(pool).slice(0,60).map(w=>w.id))
+      last.order=shuffle(last.ids)
+      last.shuffled=true
+    }
+  }
   if (last && (!last.done || last.day%88===0)) return last
   return appendPlan(state,words)
 }
@@ -73,14 +84,24 @@ function appendPlan(state,words) {
     ids = shuffle(new Set(period.flatMap(p=>p.ids)))
       .sort((a,b)=>(errors.get(b)||0)-(errors.get(a)||0)).slice(0,100)
   } else {
-    fresh = words.slice(state.cursor,state.cursor+(roundDay(day)===1?100:60))
+    if(roundDay(day)===1){
+      fresh=words.slice(0,100)
+    }else{
+      const used=new Set(state.plans.slice(1-roundDay(day)).flatMap(plan=>plan.ids))
+      const pending=words.findIndex(w=>w.content_status!=='ready')
+      const available=words.slice(0,pending<0?words.length:pending).filter(w=>!used.has(w.id))
+      if(available.length<Math.min(60,words.length-state.cursor))return null
+      fresh=shuffle(available).slice(0,60)
+    }
     if (!fresh.length || fresh.some(w=>w.content_status!=='ready')) return null
     const previous = roundDay(day)===1?null:state.plans.findLast(p=>!p.exam)
     const saved = new Set(state.saved)
-    const review = shuffle(previous?.ids||[]).sort((a,b)=>saved.has(b)-saved.has(a)).slice(0,40)
+    const missed = new Set(previous?.misses)
+    const priority = id => missed.has(id) ? 0 : saved.has(id) ? 1 : 2
+    const review = shuffle(previous?.ids||[]).sort((a,b)=>priority(a)-priority(b)).slice(0,40)
     ids = review.concat(fresh.map(w=>w.id))
   }
-  const plan = {day,exam,ids,review:exam?0:ids.length-fresh.length, order:shuffle(ids),
+  const plan = {day,exam,ids,shuffled:true,review:exam?0:ids.length-fresh.length, order:shuffle(ids),
     visited:[], answers:{}, index:0, question:0, misses:[]}
   state.cursor += fresh.length
   state.plans.push(plan)

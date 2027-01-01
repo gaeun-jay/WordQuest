@@ -1,7 +1,7 @@
-import {parseCSV,initial,assign,finish,submit,answer,dateKST,streak,shift,XP,roundDay,roundNo,beginRound} from './core.mjs?v=ukipa1'
+import {parseCSV,initial,assign,finish,submit,answer,dateKST,streak,shift,XP,roundDay,roundNo,beginRound} from './core.mjs?v=shuffle1'
 
 import {server,embedded,sandbox} from './config.mjs'
-import {connect} from './api.mjs?v=ukipa1'
+import {connect} from './api.mjs?v=shuffle1'
 
 const main=document.querySelector('main'), nav=document.querySelector('nav')
 const key='wordquest.demo.v1'
@@ -459,6 +459,8 @@ function test(){
   const form=box(root,'','form'),panel=box(form,'','section')
   panel.append(el('h2',p.exam?w.cloze_question:w.definition_1),el('p',w.pos_cefr))
   const label=el('label',p.exam?'빈칸에 맞는 형태':'영어 표제어')
+  const initialLetter=api?w.initial:answer(p,w).trim().charAt(0)
+  if(initialLetter)label.append(el('strong',' · 첫 글자 '+initialLetter))
   panel.append(label)
   const input=box(label,'','input')
   input.autocomplete='off'
