@@ -457,12 +457,18 @@ function test(){
   root.append(el('b',(p.question+1)+' / '+p.order.length+'문항'))
   bar(root,p.question+1,p.order.length,'문항 위치')
   const form=box(root,'','form'),panel=box(form,'','section')
-  panel.append(el('h2',p.exam?w.cloze_question:w.definition_1),el('p',w.pos_cefr))
-  const label=el('label',p.exam?'빈칸에 맞는 형태':'영어 표제어')
+  const details=el('p',w.pos_cefr)
   const initialLetter=api?w.initial:answer(p,w).trim().charAt(0)
-  if(initialLetter)label.append(el('strong',' · 첫 글자 '+initialLetter))
-  panel.append(label)
+  if(initialLetter){
+    const hint=el('span',`start\u00a0with\u00a0'${initialLetter}'`,'accent')
+    hint.id='answer-hint'
+    hint.lang='en'
+    details.append('  ',hint)
+  }
+  const label=el('label',p.exam?'빈칸에 맞는 형태':'영어 표제어')
+  panel.append(el('h2',p.exam?w.cloze_question:w.definition_1),details,label)
   const input=box(label,'','input')
+  if(initialLetter)input.setAttribute('aria-describedby','answer-hint')
   input.autocomplete='off'
   input.spellcheck=false
   input.autocapitalize='none'
