@@ -465,9 +465,10 @@ function test(){
     hint.lang='en'
     details.append('  ',hint)
   }
-  const label=el('label',p.exam?'빈칸에 맞는 형태':'영어 표제어')
+  const label=el('label',p.exam?'빈칸에 맞는 형태':'')
   panel.append(el('h2',p.exam?w.cloze_question:w.definition_1),details,label)
   const input=box(label,'','input')
+  if(!p.exam)input.setAttribute('aria-label','영어 단어 입력')
   if(initialLetter)input.setAttribute('aria-describedby','answer-hint')
   input.autocomplete='off'
   input.spellcheck=false
