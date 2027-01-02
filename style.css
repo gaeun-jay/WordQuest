@@ -106,7 +106,8 @@ h1{font-size:24px}
 .book-views button{min-height:36px;padding:6px 10px;font-size:14px;color:#465775;background:transparent;border-radius:9px}
 .book-views [aria-pressed=true]{color:#2459da;background:white;box-shadow:0 1px 4px #1425441a;font-weight:700}
 .book-navigation{margin:16px 0}
-.book-navigation button{padding:10px 12px}
+.book-navigation button{padding:10px 12px 10px 0;background:transparent;box-shadow:none}
+.book-navigation button:hover{text-decoration:underline}
 .book-tabs [aria-pressed=true]{color:#2459da;font-weight:700;box-shadow:inset 0 -2px #2459da}
 .word-list{list-style:none;margin:0;padding:0}
 .word-list li:not(.word-row,.result-row){padding:22px 4px;color:#586983}
