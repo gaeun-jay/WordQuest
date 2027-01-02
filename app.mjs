@@ -366,14 +366,14 @@ function pronounce(word,status){
     status.textContent=unavailable
   }
 }
-function card(id,official=false) {
-  main.replaceChildren()
-  const root=box(main,'narrow'),w=byId.get(id)
+function card(id,official=false,container=main) {
+  container.replaceChildren()
+  const root=box(container,'narrow'),w=byId.get(id)
   if(official){
     dayBack(root)
     box(root,'row').append(el('b',dayLabel(p.day)+' '+(p.index<p.review?'복습':'신규')),el('b',(p.visited.length)+' / '+p.ids.length+'개 학습'))
     bar(root,p.index+1,p.ids.length,'카드 위치')
-  } else btn(root,'‹ 단어장',()=>show())
+  } else if(container===main)btn(root,'‹ 단어장',()=>show())
   const deck=box(root,'deck'),inner=box(deck,'card')
   inner.tabIndex=0
   inner.role='button'
@@ -421,7 +421,10 @@ function card(id,official=false) {
     mark.setAttribute('aria-pressed',saved)
   }
   paint()
-  if(!official){inner.focus();return}
+  if(!official){
+    inner.focus({preventScroll:true})
+    return
+  }
   function move(n){p.index+=n;save();show();main.querySelector('.card').focus({preventScroll:true})}
   const last=p.index===p.ids.length-1
   const prev=btn(deck,'',()=>move(-1),'edge left',!p.index)
@@ -533,25 +536,71 @@ function results(plan){
   main.focus()
   window.scrollTo(0,0)
 }
+const bookCards=[false,false]
 function books(){
   dayBack(main)
   main.append(el('h1',p?dayLabel(p.day)+' 단어장':'전체 단어장'))
-  const tabs=box(main,'book-tabs')
+  const toolbar=box(main,'book-toolbar')
+  const tabs=box(toolbar,'book-tabs')
   for(const wrong of [false,true]){
     const tab=btn(tabs,wrong?'오답':'북마크',()=>{wrongTab=wrong;show()})
     tab.setAttribute('aria-pressed',wrong===wrongTab)
   }
-  const list=box(main,'word-list','ul')
+  const mode=Number(wrongTab)
+  const views=box(toolbar,'book-views')
+  views.setAttribute('role','group')
+  views.setAttribute('aria-label','단어장 보기 방식')
+  for(const cards of [false,true]){
+    const view=btn(views,cards?'낱말카드':'목록',()=>{
+      bookCards[mode]=cards
+      show()
+      main.querySelector('.book-views [aria-pressed=true]').focus({preventScroll:true})
+    })
+    view.setAttribute('aria-pressed',cards===bookCards[mode])
+  }
   const ids=wrongTab?(p?p.misses:Object.keys(state.wrong))
     :state.saved.filter(id=>!p||p.ids.includes(id))
-  if(!ids.length)list.append(el('li',wrongTab?'기록된 오답이 없습니다.':'카드의 별표를 눌러 단어를 저장하세요.'))
+  if(!ids.length){
+    main.append(el('p',wrongTab?'기록된 오답이 없습니다.':'카드의 별표를 눌러 단어를 저장하세요.'))
+    return
+  }
+  if(bookCards[mode])return reviewCards(ids)
+  const list=box(main,'word-list','ul')
   for(const id of ids){
     const row=box(list,'word-row','li')
-    const word=byId.get(id).word
-    const open=btn(row,word,()=>card(id),'word-open')
-    if(wrongTab)open.append(el('small',state.wrong[id].count+'회 (최근 '+state.wrong[id].date+')'))
-    else btn(row,'해제',()=>{toggle(id);show()},'remove').ariaLabel=word+' 북마크 해제'
+    const w=byId.get(id)
+    const open=btn(row,'',()=>{card(id);window.scrollTo(0,0)},'word-open')
+    open.append(el('b',w.word),el('span',[w.meaning_ko_1,w.meaning_ko_2].filter(Boolean).join(' / '),'word-meaning'))
+    if(wrongTab)row.append(el('small',state.wrong[id].count+'회'))
+    else btn(row,'해제',()=>{toggle(id);show()},'remove').ariaLabel=w.word+' 북마크 해제'
   }
+}
+
+// Keep navigation independent from the official Day cursor and visit history.
+function reviewCards(ids){
+  const root=box(main,'narrow')
+  const controls=box(root,'row book-navigation')
+  const previous=btn(controls,'‹ 이전',()=>move(-1))
+  const counter=box(controls,'','b')
+  counter.setAttribute('aria-live','polite')
+  const next=btn(controls,'다음 ›',()=>move(1))
+  const slot=box(root,'')
+  let index=0
+  function move(step){
+    if(!ids[index+step])return
+    stopSpeech()
+    index+=step
+    previous.disabled=index===0
+    next.disabled=index===ids.length-1
+    const id=ids[index]
+    counter.textContent=(index+1)+' / '+ids.length+(wrongTab?' · '+state.wrong[id].count+'회':'')
+    card(id,false,slot)
+  }
+  document.onkeydown=e=>{
+    if(e.key==='ArrowLeft')move(-1)
+    if(e.key==='ArrowRight')move(1)
+  }
+  move(0)
 }
 function ranking(){
   main.append(el('h1','학습 랭킹'))
@@ -568,7 +617,8 @@ function ranking(){
     return
   }
   const monday=shift(today,-((new Date(today).getUTCDay()+6)%7))
-  box(main,'row','section').append(el('b','1위 학습자'),el('span','LV '+level()+' '+xp(weekly?monday:'')+' XP'),el('b',state.plans.some(x=>x.done===today)?'완료':state.activity?.includes(today)?'학습 중':'미학습'))
+  const completed=state.plans.findLast(plan=>plan.done)
+  box(main,'row','section').append(el('b','1위 학습자'),el('span','LV '+level()+' '+xp(weekly?monday:'')+' XP'),el('b',completed?dayLabel(completed.day)+' 완료':'완료한 Day 없음'))
 }
 function profile(){
   const heading=box(main,'row profile-heading')
