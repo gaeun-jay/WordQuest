@@ -55,10 +55,12 @@ progress::-webkit-progress-value{background:#3870ff}
 .face p{margin:3px 0;color:#243653}
 .back{display:grid;align-content:center;text-align:center;font-size:23px;font-weight:700;padding:70px 20px}
 .saved .face{background:#e3efff}
-.deck .edge{position:absolute;top:0;height:100%;width:28%;padding:0;background:transparent;touch-action:manipulation}
-.edge.left{left:0}
-.edge.right{right:0}
-.tap-guide{display:grid;grid-template-columns:28% 44% 28%;text-align:center;margin-top:12px}
+.card{-webkit-user-select:none;user-select:none}
+.face:not([aria-hidden=true])> *{-webkit-user-select:text;user-select:text;cursor:text}
+.face[aria-hidden=true]{pointer-events:none}
+.tap-guide{display:grid;grid-template-columns:28% 44% 28%;align-items:center;text-align:center;margin-top:6px}
+.tap-guide .edge{padding:0;background:transparent;color:inherit;font:inherit}
+.tap-guide .edge:enabled:hover{background:#e6edf8}
 .mark{position:absolute;z-index:1;right:16px;top:16px;font-size:24px;padding:4px 12px}
 .actions{margin-top:16px;position:sticky;bottom:0;background:#f4f7fc;padding:10px 0}
 .actions button{flex:1}

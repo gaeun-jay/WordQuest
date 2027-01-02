@@ -366,14 +366,14 @@ function pronounce(word,status){
     status.textContent=unavailable
   }
 }
-function card(id,official=false,container=main) {
+function card(id,official=false,container=main,review=null) {
   container.replaceChildren()
   const root=box(container,'narrow'),w=byId.get(id)
   if(official){
     dayBack(root)
     box(root,'row').append(el('b',dayLabel(p.day)+' '+(p.index<p.review?'복습':'신규')),el('b',(p.visited.length)+' / '+p.ids.length+'개 학습'))
     bar(root,p.index+1,p.ids.length,'카드 위치')
-  } else if(container===main)btn(root,'‹ 단어장',()=>show())
+  }
   const deck=box(root,'deck'),inner=box(deck,'card')
   inner.tabIndex=0
   inner.role='button'
@@ -410,7 +410,23 @@ function card(id,official=false,container=main) {
     back.setAttribute('aria-hidden',!flipped)
   }
   flip(false)
-  inner.onclick=()=>flip(true)
+  // Keep the text exposed to native selection, including both edge zones.
+  let down,ignoreTap=false
+  const selecting=()=>!window.getSelection().isCollapsed
+  inner.onpointerdown=e=>{
+    down=e.timeStamp
+    ignoreTap=selecting()||!e.isPrimary
+  }
+  inner.onpointercancel=inner.oncontextmenu=()=>{ignoreTap=true}
+  inner.onclick=e=>{
+    if(selecting()||e.ctrlKey||e.metaKey||e.shiftKey)return
+    if(e.detail && (ignoreTap||e.timeStamp-down>=450))return
+    const rect=deck.getBoundingClientRect()
+    const x=e.detail?(e.clientX-rect.left)/rect.width:0.5
+    if(x<0.28)prev.click()
+    else if(x>0.72)next.click()
+    else flip(true)
+  }
   inner.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();flip(true)}}
   const mark=btn(deck,'',()=>{toggle(id);paint()},'mark')
   function paint(){
@@ -421,21 +437,23 @@ function card(id,official=false,container=main) {
     mark.setAttribute('aria-pressed',saved)
   }
   paint()
-  if(!official){
-    inner.focus({preventScroll:true})
-    return
+  const index=official?p.index:review.index
+  const last=index===(official?p.ids.length:review.length)-1
+  function move(step){
+    if(!official)return review.move(step)
+    p.index+=step
+    save()
+    show()
   }
-  function move(n){p.index+=n;save();show();main.querySelector('.card').focus({preventScroll:true})}
-  const last=p.index===p.ids.length-1
-  const prev=btn(deck,'',()=>move(-1),'edge left',!p.index)
-  const next=btn(deck,'',()=>move(1),'edge right',last)
-  prev.ariaLabel='이전 카드'
-  next.ariaLabel='다음 카드'
   const hint=box(root,'tap-guide','small')
   hint.id='tap-guide'
-  hint.append(el('b','‹ 이전'),el('b','한국어 뜻'),el('b','다음 ›'))
+  const prev=btn(hint,'‹ 이전',()=>move(-1),'edge left',index===0)
+  hint.append(el('b','한국어 뜻'))
+  const next=btn(hint,'다음 ›',()=>move(1),'edge right',last)
+  prev.ariaLabel='이전 카드'
+  next.ariaLabel='다음 카드'
   inner.setAttribute('aria-describedby',hint.id)
-  if(last)btn(box(root,'actions'),p.studied?'목록으로':'학습 완료',()=>{
+  if(official&&last)btn(box(root,'actions'),p.studied?'목록으로':'학습 완료',()=>{
     if(p.studied)return show('학습')
     if(api){
       sync('finish',p.day)
@@ -444,8 +462,9 @@ function card(id,official=false,container=main) {
     finish(state,p,sandbox?today:dateKST());save();show('시험',p.day)
   },'primary',last&&p.visited.length!==p.ids.length)
   document.onkeydown=e=>{
-    if(e.key==='ArrowLeft'&&p.index)move(-1)
-    if(e.key==='ArrowRight'&&!last)move(1)
+    if(selecting()||e.shiftKey||e.metaKey||e.ctrlKey||e.altKey)return
+    if(e.key==='ArrowLeft')prev.click()
+    if(e.key==='ArrowRight')next.click()
   }
   inner.focus({preventScroll:true})
 }
@@ -569,7 +588,7 @@ function books(){
   for(const id of ids){
     const row=box(list,'word-row','li')
     const w=byId.get(id)
-    const open=btn(row,'',()=>{card(id);window.scrollTo(0,0)},'word-open')
+    const open=btn(row,'',()=>{main.replaceChildren();reviewCards(ids,ids.indexOf(id),true);window.scrollTo(0,0)},'word-open')
     open.append(el('b',w.word),el('span',[w.meaning_ko_1,w.meaning_ko_2].filter(Boolean).join(' / '),'word-meaning'))
     if(wrongTab)row.append(el('small',state.wrong[id].count+'회'))
     else btn(row,'해제',()=>{toggle(id);show()},'remove').ariaLabel=w.word+' 북마크 해제'
@@ -577,28 +596,19 @@ function books(){
 }
 
 // Keep navigation independent from the official Day cursor and visit history.
-function reviewCards(ids){
+function reviewCards(ids,index=0,fromList=false){
   const root=box(main,'narrow')
   const controls=box(root,'row book-navigation')
-  const previous=btn(controls,'‹ 이전',()=>move(-1))
+  if(fromList)btn(controls,'‹ 단어장',()=>show())
   const counter=box(controls,'','b')
   counter.setAttribute('aria-live','polite')
-  const next=btn(controls,'다음 ›',()=>move(1))
   const slot=box(root,'')
-  let index=0
   function move(step){
     if(!ids[index+step])return
     stopSpeech()
     index+=step
-    previous.disabled=index===0
-    next.disabled=index===ids.length-1
-    const id=ids[index]
-    counter.textContent=(index+1)+' / '+ids.length+(wrongTab?' · '+state.wrong[id].count+'회':'')
-    card(id,false,slot)
-  }
-  document.onkeydown=e=>{
-    if(e.key==='ArrowLeft')move(-1)
-    if(e.key==='ArrowRight')move(1)
+    counter.textContent=(index+1)+' / '+ids.length
+    card(ids[index],false,slot,{index,length:ids.length,move})
   }
   move(0)
 }
