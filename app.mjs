@@ -59,6 +59,8 @@ async function logout(){
     finally{main.inert=nav.inert=false}
     state=p=words=byId=null
   }else localStorage.setItem(sessionKey,'out')
+  displayedLevel=null
+  document.querySelector('.level-up')?.remove()
   wrongTab=false
   month=null
   login()
@@ -146,6 +148,7 @@ function show(next,day=next?null:selectedDay) {
     p=sandbox && state.plans.at(-1)?.done===today ? state.plans.at(-1) : assign(state,words,today)
     save()
   }
+  checkLevel()
   nav.replaceChildren()
   main.replaceChildren()
   document.onkeydown=null
@@ -243,6 +246,19 @@ function dayBack(root){
 }
 function xp(from=''){return state.ledger.reduce((sum,e)=>sum+(e.date>=from?e.xp:0),0)}
 const level=()=>1+Math.floor(xp()/XP.level)
+let displayedLevel=null
+function checkLevel(){
+  const current=level()
+  const increased=displayedLevel!==null && current>displayedLevel
+  displayedLevel=current
+  if(!increased)return
+  document.querySelector('.level-up')?.remove()
+  const badge=box(document.body,'level-up')
+  badge.setAttribute('role','status')
+  badge.setAttribute('aria-label','레벨 업! 레벨 '+current)
+  badge.onanimationend=()=>badge.remove()
+  setTimeout(()=>badge.remove(),2500)
+}
 function stats(root) {
   const s=box(root,'','section')
   const done=state.plans.filter(x=>x.done)
@@ -627,8 +643,10 @@ function ranking(){
     return
   }
   const monday=shift(today,-((new Date(today).getUTCDay()+6)%7))
-  const completed=state.plans.findLast(plan=>plan.done)
-  box(main,'row','section').append(el('b','1위 학습자'),el('span','LV '+level()+' '+xp(weekly?monday:'')+' XP'),el('b',completed?dayLabel(completed.day)+' 완료':'완료한 Day 없음'))
+  const latest=state.plans.findLast(plan=>plan.done||plan.studied||plan.visited.length||
+    plan.question>0||Object.values(plan.answers).some(Boolean))
+  const progress=latest?dayLabel(latest.day)+(latest.done?' 완료':' 학습 중'):'미학습'
+  box(main,'row','section').append(el('b','1위 학습자'),el('span','LV '+level()+' '+xp(weekly?monday:'')+' XP'),el('b',progress))
 }
 function profile(){
   const heading=box(main,'row profile-heading')
